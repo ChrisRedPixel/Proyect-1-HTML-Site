@@ -1,4 +1,4 @@
-@model string
+@model System.Collections.Generic.IReadOnlyList<CampusEvents.Models.Event>
 
 @{
    ViewData["Title"] = "Events";
@@ -9,7 +9,53 @@
 <p>Explore campus activities and discover where events take place.</p>
 
 <section>
-   <h2>Temporary Event Preview</h2>
+
+   <h2>Upcoming Campus Events</h2>
+
+   @if (Model.Count == 0)
+   {
+      <p>There are no upcoming published events to display.</p>
+   }
+   else
+   {
+      <section aria-labelledby="event-list-heading">
+
+         <h2 id="event-list-heading" class="cems-visually-hidden">
+            Published upcoming events
+         </h2>
+
+         @foreach (var eventItem in Model)
+         {
+            <article class="event-card">
+
+               <h3 class="event-card-title">
+                  <a asp-controller="Events" asp-action="Details" asp-route-id="@eventItem.Id">
+                     @eventItem.Title
+                  </a>
+               </h3>
+
+               <p>
+                  <strong>Category:</strong>
+                  @eventItem.Category.Name
+               </p>
+
+               <p>
+                  <strong>Location:</strong>
+                  @eventItem.Location
+               </p>
+
+               <p>
+                  <strong>Starts:</strong>
+                  <time>@eventItem.StartDateTime.ToString("f")</time>
+               </p>
+
+            </article>
+         }
+
+      </section>
+   }
+
+   @*<h2>Temporary Event Preview</h2>
    <p><strong>@Model</strong></p>
-   <p>Student Center</p>
+   <p>Student Center</p>*@
 </section>

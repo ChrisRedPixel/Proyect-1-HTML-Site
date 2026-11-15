@@ -98,3 +98,33 @@ textarea:focus-visible {
     flex-direction: column;
   }
 }
+
+.event-card {
+  padding: 0 0 1rem;
+  border-bottom: 1px solid #d0d7de;
+}
+
+.event-card+.event-card {
+  margin-top: 1rem;
+}
+
+.event-card-title {
+  margin: 0 0 0.5rem;
+  font-size: 1.25rem;
+}
+
+.event-card p {
+  margin: 0.35rem 0;
+}
+
+.cems-visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
