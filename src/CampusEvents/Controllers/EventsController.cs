@@ -33,4 +33,27 @@ public class EventsController : Controller
       var events = await query.ToListAsync();
       return View(events);
    }
+
+   public async Task<IActionResult> Details(int id)
+   {
+      var query = _context.Events.AsNoTracking()
+         .Include(item => item.Category).Include(item => item.Organizer)
+         .Where(item => item.Id == id && item.Status == EventStatus.Published);
+
+      var eventItem = await query.SingleOrDefaultAsync();
+
+      if (eventItem is null)
+      {
+         return EventNotFound();
+      }
+
+      return View(eventItem);
+   }
+
+   private ViewResult EventNotFound()
+   {
+      Response.StatusCode = StatusCodes.Status404NotFound;
+      return View("EventNotFound");
+   }
+
 }
