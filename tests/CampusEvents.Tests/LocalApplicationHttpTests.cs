@@ -45,6 +45,24 @@ public class LocalApplicationHttpTests
     }
 
     [Fact]
+    public async Task DeleteConfirmed_RejectsGetAndRoutesPostToOrganizerAuthorization()
+    {
+        using var host = CreateHost();
+        using var browser = CreateBrowser(host);
+
+        using var response = await browser.GetAsync("/Events/DeleteConfirmed/1");
+
+        Assert.Equal(HttpStatusCode.MethodNotAllowed, response.StatusCode);
+        Assert.Contains("POST", response.Content.Headers.Allow);
+
+        using var post = await browser.PostAsync("/Events/DeleteConfirmed/1", new FormUrlEncodedContent([]));
+        Assert.Equal(HttpStatusCode.Redirect, post.StatusCode);
+        var location = new Uri(browser.BaseAddress!, Assert.IsType<Uri>(post.Headers.Location));
+        Assert.Equal("/Account/Login", location.AbsolutePath);
+        Assert.Equal("/Events/DeleteConfirmed/1", QueryHelpers.ParseQuery(location.Query)["ReturnUrl"].ToString());
+    }
+
+    [Fact]
     public async Task Anonymous_ParticipantRequest_RedirectsToLoginWithLocalReturnUrl()
     {
         using var host = CreateHost();

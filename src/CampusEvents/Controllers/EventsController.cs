@@ -445,7 +445,14 @@ public class EventsController : Controller
 		return View(eventItem);
 	}
 
-	[HttpPost]
+	[Route("Events/DeleteConfirmed/{id?}", Order = 1)]
+	public IActionResult DeleteConfirmedMethodNotAllowed()
+	{
+		Response.Headers.Allow = HttpMethods.Post;
+		return StatusCode(StatusCodes.Status405MethodNotAllowed);
+	}
+
+	[HttpPost("Events/DeleteConfirmed/{id?}")]
 	[Authorize(Roles = RoleNames.Organizer)]
 	[ValidateAntiForgeryToken]
 	public async Task<IActionResult> DeleteConfirmed(int id)
