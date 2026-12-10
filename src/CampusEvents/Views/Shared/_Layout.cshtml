@@ -40,6 +40,14 @@
 								asp-controller="Participant"
 								asp-action="Index">Participant Area</a>
 						</li>
+@if (User.IsInRole(RoleNames.Administrator))
+{
+	<li>
+		<a class="site-nav-link" asp-controller="Admin" asp-action="Index">
+			Administration
+		</a>
+	</li>
+}
 <li>
 	<a class="site-nav-link" asp-controller="Registrations" asp-action="Mine">
 		My Registrations
