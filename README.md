@@ -36,7 +36,13 @@ dotnet build
 dotnet test
 ```
 
-Tests use separate, randomly named databases on `(localdb)\MSSQLLocalDB`. To use another authorized SQL Server for tests, set `CEMS_TEST_SQLSERVER` to its `master` connection and use a principal that can create and remove the temporary test databases. The production database and application database are separate from the test fixture.
+The full suite uses separate, randomly named databases on `(localdb)\MSSQLLocalDB`. To use another authorized SQL Server for tests, set `CEMS_TEST_SQLSERVER` to its `master` connection and use a principal that can create and remove the temporary test databases. The production database and application database are separate from the test fixture.
+
+To check the MVC and security routes while LocalDB is unavailable, run the database-independent tests:
+
+```powershell
+dotnet test CampusEvents.slnx --filter 'FullyQualifiedName~ApplicationBoundaryTests|FullyQualifiedName~LocalApplicationHttpTests'
+```
 
 ## Release and course delivery
 

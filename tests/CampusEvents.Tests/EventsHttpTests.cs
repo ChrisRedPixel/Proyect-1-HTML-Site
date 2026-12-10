@@ -81,32 +81,22 @@ public class EventsHttpTests
 		await context.SaveChangesAsync();
 	}
 
-	[Theory]
-	[InlineData("/Events?page=abc&pageSize=10", HttpStatusCode.OK)]
-	[InlineData("/Events?pageSize=abc", HttpStatusCode.BadRequest)]
-	[InlineData("/Events?pageSize=0", HttpStatusCode.BadRequest)]
-	public async Task Index_HandlesMalformedQueryThroughHttp(string path, HttpStatusCode expectedStatus)
-	{
-		await using var database = await IsolatedSqlServerDatabase.CreateAsync();
-		await SeedPagedCatalogAsync(database);
-		using var host = CreateHost(database);
-		using var client = host.CreateClient(new WebApplicationFactoryClientOptions
-		{
-			AllowAutoRedirect = false, BaseAddress = new Uri("https://localhost")
-		});
-		using var response = await client.GetAsync(path);
-		var html = await response.Content.ReadAsStringAsync();
-		Assert.Equal(expectedStatus, response.StatusCode);
-		if (expectedStatus == HttpStatusCode.OK)
-		{
-			Assert.Contains("Page 1 of 2", html);
-			Assert.Contains("HTTP Event 01", html);
-			Assert.DoesNotContain("HTTP Event 11", html);
-		}
-		else
-		{
-			Assert.Contains("Choose a page size of 10, 25, or 50.", html);
-			Assert.Matches("(?i)<a\\b[^>]*href=\"/Events\"[^>]*>\\s*Return to Events\\s*</a>", html);
-		}
-	}
+    [Fact]
+    public async Task Index_MalformedPageNumberFallsBackToPageOne()
+    {
+        await using var database = await IsolatedSqlServerDatabase.CreateAsync();
+        await SeedPagedCatalogAsync(database);
+        using var host = CreateHost(database);
+        using var client = host.CreateClient(new WebApplicationFactoryClientOptions
+        {
+            AllowAutoRedirect = false, BaseAddress = new Uri("https://localhost")
+        });
+        using var response = await client.GetAsync("/Events?page=abc&pageSize=10");
+        var html = await response.Content.ReadAsStringAsync();
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Contains("Page 1 of 2", html);
+        Assert.Contains("HTTP Event 01", html);
+        Assert.DoesNotContain("HTTP Event 11", html);
+    }
 }

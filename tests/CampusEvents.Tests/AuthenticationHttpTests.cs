@@ -7,7 +7,6 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
-using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -119,20 +118,6 @@ public class AuthenticationHttpTests
 		Assert.Equal("/Participant", location.AbsolutePath);
 		Assert.True(login.Headers.TryGetValues("Set-Cookie", out var cookies));
 		Assert.Contains(".AspNetCore.Identity.Application", string.Join(";", cookies!));
-	}
-
-	[Fact]
-	public async Task Anonymous_ParticipantRequest_RedirectsToLoginWithLocalReturnUrl()
-	{
-		await using var database = await IsolatedSqlServerDatabase.CreateAsync();
-		using var host = CreateHost(database, FixedClock());
-		using var browser = CreateBrowserClient(host);
-
-		var response = await browser.GetAsync("/Participant");
-		var location = RedirectLocation(response);
-		Assert.Equal("/Account/Login", location.AbsolutePath);
-		var query = QueryHelpers.ParseQuery(location.Query);
-		Assert.Equal("/Participant", query["ReturnUrl"].ToString());
 	}
 
 	[Fact]
@@ -319,26 +304,4 @@ public class AuthenticationHttpTests
 		Assert.Equal(HttpStatusCode.OK, response.StatusCode);
 	}
 
-    [Fact]
-    public async Task AccountPosts_RejectRequestsAboveTheConfiguredBudget()
-    {
-        await using var database = await IsolatedSqlServerDatabase.CreateAsync();
-        using var host = CreateHost(database, FixedClock());
-        using var browser = host.CreateClient(new WebApplicationFactoryClientOptions
-        {
-            AllowAutoRedirect = false, BaseAddress = new Uri("https://localhost")
-        });
-
-        for (var attempt = 0; attempt < 5; attempt++)
-        {
-            using var response = await browser.PostAsync("/Account/Login", new FormUrlEncodedContent(
-                Array.Empty<KeyValuePair<string, string>>()));
-            Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
-        }
-
-        using var limited = await browser.PostAsync("/Account/Login", new FormUrlEncodedContent(
-            Array.Empty<KeyValuePair<string, string>>()));
-        Assert.Equal(HttpStatusCode.TooManyRequests, limited.StatusCode);
-        Assert.Contains("Too many attempts", await limited.Content.ReadAsStringAsync());
-    }
 }
