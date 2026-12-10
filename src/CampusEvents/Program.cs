@@ -1,11 +1,13 @@
 using CampusEvents.Data;
 using CampusEvents.Models;
+using CampusEvents.Services;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddControllersWithViews();
+builder.Services.AddScoped<RegistrationService>();
 builder.Services.AddSingleton<TimeProvider>(TimeProvider.System);
 
 var connectionString = builder.Configuration.GetConnectionString("DefaultConnection")
