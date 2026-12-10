@@ -54,11 +54,12 @@ else
 					</dl>
 				</div>
 				<div class="event-actions">
-<a asp-controller="Events" asp-action="Registrations" asp-route-id="@eventItem.Id" class="button-secondary">
-	Registrations
-</a>
+                    <a asp-controller="Events" asp-action="Registrations" asp-route-id="@eventItem.Id" class="button-secondary">
+                        View Registrations
+                    </a>
 					@if (eventItem.Status == EventStatus.Draft)
 					{
+                        <a asp-action="Details" asp-route-id="@eventItem.Id" class="button-secondary">View Details</a>
 						<a asp-controller="Events" asp-action="Edit" asp-route-id="@eventItem.Id" class="button-secondary">Edit</a>
 						@if (eventItem.StartDateTime > now)
 						{

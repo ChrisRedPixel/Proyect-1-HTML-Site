@@ -91,6 +91,43 @@ public static class IdentitySeedData
 		await EnsureOrganizerAsync(userManager, organizerEmail, organizerPassword);
 	}
 
+    public static async Task BootstrapAdministratorAsync(IServiceProvider services, IConfiguration configuration)
+    {
+        var email = configuration["BootstrapAdministrator:Email"];
+        var password = configuration["BootstrapAdministrator:Password"];
+        if (string.IsNullOrWhiteSpace(email) || string.IsNullOrWhiteSpace(password))
+        {
+            throw new InvalidOperationException("Supply the bootstrap administrator email and password via protected configuration.");
+        }
+
+        var roles = services.GetRequiredService<RoleManager<IdentityRole>>();
+        var users = services.GetRequiredService<UserManager<ApplicationUser>>();
+        var database = services.GetRequiredService<ApplicationDbContext>();
+        await using var transaction = await database.Database.BeginTransactionAsync();
+        await EnsureRoleAsync(roles, RoleNames.Administrator);
+        await EnsureRoleAsync(roles, RoleNames.Organizer);
+
+        var existing = await users.FindByEmailAsync(email);
+        if (existing is not null)
+        {
+            if (!await users.IsInRoleAsync(existing, RoleNames.Administrator))
+            {
+                throw new InvalidOperationException("The specified email belongs to an existing non-administrator account.");
+            }
+
+            await transaction.CommitAsync();
+            return;
+        }
+
+        var administrator = new ApplicationUser
+        {
+            UserName = email, Email = email, DisplayName = AdministratorDisplayName
+        };
+        EnsureSucceeded(await users.CreateAsync(administrator, password), "creating the bootstrap Administrator");
+        EnsureSucceeded(await users.AddToRoleAsync(administrator, RoleNames.Administrator), "granting Administrator access");
+        await transaction.CommitAsync();
+    }
+
 	private static void EnsureSucceeded(IdentityResult result, string operation)
 	{
 		if (result.Succeeded)

@@ -1,6 +1,7 @@
 using CampusEvents.Data;
 using CampusEvents.Models;
 using CampusEvents.Security;
+using CampusEvents.Services;
 using CampusEvents.ViewModels;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
@@ -56,6 +57,18 @@ public class EventsController : Controller
 			return View("BadRequest", errorViewModel);
 		}
 
+		if (search is { Length: > 120 })
+        {
+            Response.StatusCode = StatusCodes.Status400BadRequest;
+            return View("BadRequest", new ErrorPageViewModel
+            {
+                Title = "Search term is too long",
+                Message = "Enter 120 characters or fewer.",
+                ReturnUrl = Url.Action("Index", "Events"),
+                ReturnLabel = "Return to Events"
+            });
+        }
+
 		var currentPageSize = pageSize.GetValueOrDefault(DefaultPageSize);
 		var now = _timeProvider.GetLocalNow().DateTime;
 		IQueryable<Event> query = _context.Events
@@ -109,30 +122,24 @@ public class EventsController : Controller
 	[HttpGet]
 	public async Task<IActionResult> Details(int id)
 	{
+		var currentUserId = User.Identity?.IsAuthenticated == true ? _userManager.GetUserId(User) : null;
+        var isOrganizer = User.IsInRole(RoleNames.Organizer);
 		var eventItem = await _context.Events
 			.AsNoTracking()
 			.Include(eventItem => eventItem.Category)
 			.Include(eventItem => eventItem.Organizer)
 			.FirstOrDefaultAsync(eventItem => eventItem.Id == id &&
-				(eventItem.Status == EventStatus.Published || eventItem.Status == EventStatus.Cancelled));
+				(eventItem.Status == EventStatus.Published || eventItem.Status == EventStatus.Cancelled ||
+                    (isOrganizer && currentUserId != null && eventItem.OrganizerId == currentUserId)));
 
 		if (eventItem is null) return EventNotFound();
 
 		var currentRegistrationCount = await _context.Registrations.CountAsync(registration =>
 					registration.EventId == eventItem.Id);
 
-		var isCurrentUserRegistered = false;
-
-		if (User.Identity?.IsAuthenticated == true)
-		{
-			var currentUser = await _userManager.GetUserAsync(User);
-
-			if (currentUser is not null)
-			{
-				isCurrentUserRegistered = await _context.Registrations.AnyAsync(registration =>
-							registration.EventId == eventItem.Id && registration.UserId == currentUser.Id);
-			}
-		}
+        var isCurrentUserRegistered = currentUserId != null &&
+            await _context.Registrations.AnyAsync(registration =>
+                registration.EventId == eventItem.Id && registration.UserId == currentUserId);
 
 		var model = new EventDetailsViewModel
 		{
@@ -172,6 +179,27 @@ public class EventsController : Controller
 			.ToList();
 	}
 
+    private void ValidateCampusTimes(EventInputModel model)
+    {
+        var zone = _timeProvider.LocalTimeZone;
+        Validate(model.StartDateTime, nameof(model.StartDateTime));
+        Validate(model.EndDateTime, nameof(model.EndDateTime));
+
+        void Validate(DateTime? value, string field)
+        {
+            if (value is not { } time)
+            {
+                return;
+            }
+
+            var wallTime = DateTime.SpecifyKind(time, DateTimeKind.Unspecified);
+            if (zone.IsInvalidTime(wallTime) || zone.IsAmbiguousTime(wallTime))
+            {
+                ModelState.AddModelError(field, "Choose an unambiguous time in the campus time zone.");
+            }
+        }
+    }
+
 	private async Task ValidateCategoryAsync(EventInputModel model)
 	{
 		if (!model.CategoryId.HasValue || model.CategoryId.Value <= 0) return;
@@ -197,6 +225,7 @@ public class EventsController : Controller
 	[ValidateAntiForgeryToken]
 	public async Task<IActionResult> Create(EventInputModel model)
 	{
+		ValidateCampusTimes(model);
 		await ValidateCategoryAsync(model);
 		if (!ModelState.IsValid)
 		{
@@ -292,6 +321,7 @@ public class EventsController : Controller
 			return RedirectToAction(nameof(Manage));
 		}
 
+		ValidateCampusTimes(model);
 		await ValidateCategoryAsync(model);
 
 		if (eventItem.Status == EventStatus.Published && model.Capacity is int proposedCapacity)
@@ -339,24 +369,29 @@ public class EventsController : Controller
 		var organizer = await _userManager.GetUserAsync(User);
 		if (organizer is null) return Challenge();
 
-		var eventItem = await _context.Events.FirstOrDefaultAsync(item => item.Id == id && item.OrganizerId == organizer.Id);
-		if (eventItem is null) return EventNotFound();
-
+		await using var transaction = await _context.Database.BeginTransactionAsync();
+		var eventItem = await EventWriteLock.LoadAsync(_context, id);
+		if (eventItem is null || eventItem.OrganizerId != organizer.Id)
+		{
+			await transaction.RollbackAsync();
+			return EventNotFound();
+		}
 		if (eventItem.Status != EventStatus.Draft)
 		{
+			await transaction.RollbackAsync();
 			TempData["ErrorMessage"] = "Only a Draft Event can be published.";
 			return RedirectToAction(nameof(Manage));
 		}
-
-		var now = _timeProvider.GetLocalNow().DateTime;
-		if (eventItem.StartDateTime <= now)
+		if (eventItem.StartDateTime <= _timeProvider.GetLocalNow().DateTime)
 		{
+			await transaction.RollbackAsync();
 			TempData["ErrorMessage"] = "A Draft Event can be published only before its start date and time.";
 			return RedirectToAction(nameof(Manage));
 		}
 
 		eventItem.Status = EventStatus.Published;
 		await _context.SaveChangesAsync();
+		await transaction.CommitAsync();
 		TempData["StatusMessage"] = $"{eventItem.Title} was published.";
 		return RedirectToAction(nameof(Manage));
 	}
@@ -369,7 +404,8 @@ public class EventsController : Controller
 		var organizer = await _userManager.GetUserAsync(User);
 		if (organizer is null) return Challenge();
 
-		var eventItem = await _context.Events.FirstOrDefaultAsync(item => item.Id == id && item.OrganizerId == organizer.Id);
+		await using var transaction = await _context.Database.BeginTransactionAsync();
+		var eventItem = await LoadOwnedEventForUpdateAsync(id, organizer.Id);
 		if (eventItem is null) return EventNotFound();
 
 		if (eventItem.Status != EventStatus.Published)
@@ -387,6 +423,7 @@ public class EventsController : Controller
 
 		eventItem.Status = EventStatus.Cancelled;
 		await _context.SaveChangesAsync();
+		await transaction.CommitAsync();
 		TempData["StatusMessage"] = $"{eventItem.Title} was cancelled.";
 		return RedirectToAction(nameof(Manage));
 	}
@@ -461,13 +498,10 @@ public class EventsController : Controller
 		return RedirectToAction(nameof(Manage));
 	}
 
-	private Task<Event?> LoadOwnedEventForUpdateAsync(int id, string organizerId)
+	private async Task<Event?> LoadOwnedEventForUpdateAsync(int id, string organizerId)
 	{
-		return _context.Events.FromSqlInterpolated($@"
-				SELECT *
-				FROM [Events] WITH (UPDLOCK, HOLDLOCK)
-				WHERE [Id] = {id}
-				  AND [OrganizerId] = {organizerId}").SingleOrDefaultAsync();
+		var eventItem = await EventWriteLock.LoadAsync(_context, id);
+		return eventItem?.OrganizerId == organizerId ? eventItem : null;
 	}
 
 	[HttpGet]
@@ -488,6 +522,8 @@ public class EventsController : Controller
 
 		if (eventInfo is null)
 		{
+            _logger.LogInformation("Roster access refused for event {EventId} and account {AccountId}. Trace {TraceId}",
+                id, organizer.Id, HttpContext.TraceIdentifier);
 			return EventNotFound();
 		}
 

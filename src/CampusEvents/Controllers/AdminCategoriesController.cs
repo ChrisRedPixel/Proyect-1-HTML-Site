@@ -91,119 +91,119 @@ public class AdminCategoriesController : Controller
 			error.Message.Contains("IX_Categories_Name", StringComparison.OrdinalIgnoreCase);
 	}
 
-		[HttpGet]
-		public async Task<IActionResult> Edit(int id)
+	[HttpGet]
+	public async Task<IActionResult> Edit(int id)
+	{
+		var category = await _context.Categories.AsNoTracking().FirstOrDefaultAsync(category => category.Id == id);
+
+		if (category is null)
 		{
-			var category = await _context.Categories.AsNoTracking().FirstOrDefaultAsync(category => category.Id == id);
-
-			if (category is null)
-			{
-				return NotFound();
-			}
-
-			return View(new CategoryInputModel { Name = category.Name });
+			return NotFound();
 		}
 
-		[HttpPost]
-		[ValidateAntiForgeryToken]
-		public async Task<IActionResult> Edit(int id, CategoryInputModel model)
+		return View(new CategoryInputModel { Name = category.Name });
+	}
+
+	[HttpPost]
+	[ValidateAntiForgeryToken]
+	public async Task<IActionResult> Edit(int id, CategoryInputModel model)
+	{
+		var category = await _context.Categories.FirstOrDefaultAsync(category => category.Id == id);
+
+		if (category is null)
 		{
-			var category = await _context.Categories.FirstOrDefaultAsync(category => category.Id == id);
-
-			if (category is null)
-			{
-				return NotFound();
-			}
-
-			await ValidateUniqueNameAsync(model, excludedCategoryId: category.Id);
-
-			if (!ModelState.IsValid)
-			{
-				return View(model);
-			}
-
-			category.Name = model.Name.Trim();
-
-			try
-			{
-				await _context.SaveChangesAsync();
-			}
-			catch (DbUpdateException exception) when (IsUniqueCategoryNameViolation(exception))
-			{
-				_context.Entry(category).State = EntityState.Detached;
-
-				ModelState.AddModelError(nameof(CategoryInputModel.Name), "A Category with this name already exists.");
-
-				return View(model);
-			}
-
-			TempData["StatusMessage"] = $"{category.Name} was updated.";
-
-			return RedirectToAction(nameof(Index));
+			return NotFound();
 		}
 
-		[HttpGet]
-		public async Task<IActionResult> Delete(int id)
-		{
-			var model = await _context.Categories.AsNoTracking().Where(category => category.Id == id)
-				.Select(category => new CategoryDeleteViewModel
-				{
-					Id = category.Id,
-					Name = category.Name,
-					IsInUse = category.Events.Any()
-				}).SingleOrDefaultAsync();
+		await ValidateUniqueNameAsync(model, excludedCategoryId: category.Id);
 
-			if (model is null)
-			{
-				return NotFound();
-			}
+		if (!ModelState.IsValid)
+		{
+			return View(model);
+		}
+
+		category.Name = model.Name.Trim();
+
+		try
+		{
+			await _context.SaveChangesAsync();
+		}
+		catch (DbUpdateException exception) when (IsUniqueCategoryNameViolation(exception))
+		{
+			_context.Entry(category).State = EntityState.Detached;
+
+			ModelState.AddModelError(nameof(CategoryInputModel.Name), "A Category with this name already exists.");
 
 			return View(model);
 		}
 
-		[HttpPost]
-		[ValidateAntiForgeryToken]
-		public async Task<IActionResult> DeleteConfirmed(int id)
+		TempData["StatusMessage"] = $"{category.Name} was updated.";
+
+		return RedirectToAction(nameof(Index));
+	}
+
+	[HttpGet]
+	public async Task<IActionResult> Delete(int id)
+	{
+		var model = await _context.Categories.AsNoTracking().Where(category => category.Id == id)
+			.Select(category => new CategoryDeleteViewModel
+			{
+				Id = category.Id,
+				Name = category.Name,
+				IsInUse = category.Events.Any()
+			}).SingleOrDefaultAsync();
+
+		if (model is null)
 		{
-			var category = await _context.Categories.FirstOrDefaultAsync(category => category.Id == id);
+			return NotFound();
+		}
 
-			if (category is null)
-			{
-				return NotFound();
-			}
+		return View(model);
+	}
 
-			var isInUse = await _context.Events.AnyAsync(eventItem => eventItem.CategoryId == category.Id);
+	[HttpPost]
+	[ValidateAntiForgeryToken]
+	public async Task<IActionResult> DeleteConfirmed(int id)
+	{
+		var category = await _context.Categories.FirstOrDefaultAsync(category => category.Id == id);
 
-			if (isInUse)
-			{
-				TempData["ErrorMessage"] = "This Category is in use and cannot be deleted.";
+		if (category is null)
+		{
+			return NotFound();
+		}
 
-				return RedirectToAction(nameof(Index));
-			}
+		var isInUse = await _context.Events.AnyAsync(eventItem => eventItem.CategoryId == category.Id);
 
-			_context.Categories.Remove(category);
-
-			try
-			{
-				await _context.SaveChangesAsync();
-			}
-			catch (DbUpdateException exception) when (IsEventCategoryReferenceViolation(exception))
-			{
-				_context.Entry(category).State = EntityState.Detached;
-				TempData["ErrorMessage"] = "This Category is in use and cannot be deleted.";
-
-				return RedirectToAction(nameof(Index));
-			}
-
-			TempData["StatusMessage"] = $"{category.Name} was deleted.";
+		if (isInUse)
+		{
+			TempData["ErrorMessage"] = "This Category is in use and cannot be deleted.";
 
 			return RedirectToAction(nameof(Index));
 		}
 
-		private static bool IsEventCategoryReferenceViolation(DbUpdateException exception)
+		_context.Categories.Remove(category);
+
+		try
 		{
-			return exception.InnerException is SqlException error && error.Number == 547 &&
-				error.Message.Contains("FK_Events_Categories_CategoryId", StringComparison.OrdinalIgnoreCase);
+			await _context.SaveChangesAsync();
 		}
+		catch (DbUpdateException exception) when (IsEventCategoryReferenceViolation(exception))
+		{
+			_context.Entry(category).State = EntityState.Detached;
+			TempData["ErrorMessage"] = "This Category is in use and cannot be deleted.";
+
+			return RedirectToAction(nameof(Index));
+		}
+
+		TempData["StatusMessage"] = $"{category.Name} was deleted.";
+
+		return RedirectToAction(nameof(Index));
+	}
+
+	private static bool IsEventCategoryReferenceViolation(DbUpdateException exception)
+	{
+		return exception.InnerException is SqlException error && error.Number == 547 &&
+			error.Message.Contains("FK_Events_Categories_CategoryId", StringComparison.OrdinalIgnoreCase);
+	}
 
 }

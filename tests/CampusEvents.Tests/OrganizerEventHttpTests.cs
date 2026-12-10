@@ -1255,4 +1255,72 @@ public class OrganizerEventHttpTests
 		Assert.False(await final.Categories.AnyAsync(category => category.Id == unusedId));
 	}
 
+    [Fact]
+    public async Task Details_DraftIsVisibleToOrganizerOwnerOnly()
+    {
+        await using var database = await IsolatedSqlServerDatabase.CreateAsync();
+        using var host = CreateHost(database, FixedClock());
+        var (ownerId, _) = await AccountsAsync(host);
+        var categoryId = await CategoryAsync(database);
+        const string title = "Private Workshop Draft";
+        var id = await EventAsync(database, categoryId, ownerId, title, EventStatus.Draft);
+        var route = $"/Events/Details/{id}";
+
+        using var owner = Browser(host);
+        await SignInAsync(owner, OwnerEmail);
+        using var owned = await owner.GetAsync(route);
+        Assert.Equal(HttpStatusCode.OK, owned.StatusCode);
+        Assert.Contains(title, await owned.Content.ReadAsStringAsync());
+
+        using var other = Browser(host);
+        await SignInAsync(other, OtherEmail);
+        using var foreign = await other.GetAsync(route);
+        Assert.Equal(HttpStatusCode.NotFound, foreign.StatusCode);
+        Assert.DoesNotContain(title, await foreign.Content.ReadAsStringAsync());
+
+        using var anonymous = Browser(host);
+        using var publicResponse = await anonymous.GetAsync(route);
+        Assert.Equal(HttpStatusCode.NotFound, publicResponse.StatusCode);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(10)]
+    [InlineData(11)]
+    public async Task AdminEvents_PageIsBoundedAndIncludesAllStates(int numberOfEvents)
+    {
+        await using var database = await IsolatedSqlServerDatabase.CreateAsync();
+        using var host = CreateHost(database, FixedClock());
+        var (_, otherId) = await AccountsAsync(host);
+        await GrantAdministratorAsync(host, OwnerEmail);
+        var categoryId = await CategoryAsync(database);
+        for (var number = 1; number <= numberOfEvents; number++)
+        {
+            await EventAsync(database, categoryId, otherId, $"Oversight Entry {number:00}", EventStatus.Draft);
+        }
+
+        using var browser = Browser(host);
+        await SignInAsync(browser, OwnerEmail);
+        using var response = await browser.GetAsync("/Admin/Events?page=1&pageSize=10");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var html = await response.Content.ReadAsStringAsync();
+        if (numberOfEvents == 0)
+        {
+            Assert.Contains("No Events have been created.", html);
+            return;
+        }
+
+        Assert.Contains("Oversight Entry 01", html);
+        Assert.DoesNotContain("Oversight Entry 11", html);
+        if (numberOfEvents == 11)
+        {
+            Assert.Contains("Page 1 of 2", html);
+            using var second = await browser.GetAsync("/Admin/Events?page=2&pageSize=10");
+            Assert.Equal(HttpStatusCode.OK, second.StatusCode);
+            var secondPage = await second.Content.ReadAsStringAsync();
+            Assert.Contains("Oversight Entry 11", secondPage);
+            Assert.DoesNotContain("Oversight Entry 01", secondPage);
+        }
+    }
 }

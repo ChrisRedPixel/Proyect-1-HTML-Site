@@ -14,7 +14,8 @@ public static class DbInitializer
          return;
       }
 
-      var organizer = new ApplicationUser
+      await using var transaction = await context.Database.BeginTransactionAsync();
+      var organizer = await context.Users.FindAsync(OrganizerId) ?? new ApplicationUser
       {
          Id = OrganizerId,
          DisplayName = "Campus Events Office"
@@ -35,8 +36,26 @@ public static class DbInitializer
          Name = "Career"
       };
 
-      context.Users.Add(organizer);
-      context.Categories.AddRange(academic, social, career);
+      if (context.Entry(organizer).State == EntityState.Detached)
+      {
+         context.Users.Add(organizer);
+      }
+
+      academic = await FindOrAddCategoryAsync(academic);
+      social = await FindOrAddCategoryAsync(social);
+      career = await FindOrAddCategoryAsync(career);
+
+      async Task<Category> FindOrAddCategoryAsync(Category candidate)
+      {
+         var existing = await context.Categories.SingleOrDefaultAsync(category => category.Name == candidate.Name);
+         if (existing is not null)
+         {
+            return existing;
+         }
+
+         context.Categories.Add(candidate);
+         return candidate;
+      }
 
       await context.SaveChangesAsync();
 
@@ -119,7 +138,7 @@ public static class DbInitializer
       };
 
       context.Events.AddRange(events);
-
       await context.SaveChangesAsync();
+      await transaction.CommitAsync();
    }
 }

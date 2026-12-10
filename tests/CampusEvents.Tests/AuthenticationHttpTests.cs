@@ -319,4 +319,26 @@ public class AuthenticationHttpTests
 		Assert.Equal(HttpStatusCode.OK, response.StatusCode);
 	}
 
+    [Fact]
+    public async Task AccountPosts_RejectRequestsAboveTheConfiguredBudget()
+    {
+        await using var database = await IsolatedSqlServerDatabase.CreateAsync();
+        using var host = CreateHost(database, FixedClock());
+        using var browser = host.CreateClient(new WebApplicationFactoryClientOptions
+        {
+            AllowAutoRedirect = false, BaseAddress = new Uri("https://localhost")
+        });
+
+        for (var attempt = 0; attempt < 5; attempt++)
+        {
+            using var response = await browser.PostAsync("/Account/Login", new FormUrlEncodedContent(
+                Array.Empty<KeyValuePair<string, string>>()));
+            Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        }
+
+        using var limited = await browser.PostAsync("/Account/Login", new FormUrlEncodedContent(
+            Array.Empty<KeyValuePair<string, string>>()));
+        Assert.Equal(HttpStatusCode.TooManyRequests, limited.StatusCode);
+        Assert.Contains("Too many attempts", await limited.Content.ReadAsStringAsync());
+    }
 }
