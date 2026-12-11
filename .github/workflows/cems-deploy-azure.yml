@@ -1,5 +1,5 @@
 # CEMS Lesson 10: gated CI followed by OIDC deployment to Azure App Service.
-# Assumes GitHub -> Azure OIDC federation scoped to main (Deployment Center).
+# Requires Azure OIDC federation for the GitHub production environment.
 name: CEMS Azure Deploy
 
 on:
@@ -31,6 +31,16 @@ jobs:
       contents: read
       id-token: write
     steps:
+      - name: Check the configured Azure web app URL
+        env:
+          AZURE_WEBAPP_URL: ${{ vars.AZURE_WEBAPP_URL }}
+        shell: bash
+        run: |
+          if [[ ! "$AZURE_WEBAPP_URL" =~ ^https://[a-z0-9][a-z0-9.-]*\.azurewebsites\.net/?$ ]]; then
+            echo 'Set AZURE_WEBAPP_URL to the HTTPS default domain shown in Azure App Service.' >&2
+            exit 1
+          fi
+
       - name: Download exactly the artifact produced by CI
         uses: actions/download-artifact@v4
         with:
@@ -60,13 +70,14 @@ jobs:
 
       - name: Verify live HTTPS catalog responds successfully
         env:
-          AZURE_WEBAPP_NAME: ${{ vars.AZURE_WEBAPP_NAME }}
+          AZURE_WEBAPP_URL: ${{ vars.AZURE_WEBAPP_URL }}
         shell: bash
         run: |
           set -euo pipefail
+          app_url=${AZURE_WEBAPP_URL%/}
           curl --fail --show-error --silent --location \
             --retry 8 --retry-delay 10 --retry-connrefused --max-time 35 \
-            "https://${AZURE_WEBAPP_NAME}.azurewebsites.net/Events" \
+            "$app_url/Events" \
             --output /dev/null
-          echo "Live deployed URL: https://${AZURE_WEBAPP_NAME}.azurewebsites.net" >> "$GITHUB_STEP_SUMMARY"
+          echo "Live deployed URL: $app_url" >> "$GITHUB_STEP_SUMMARY"
           echo "Deployed commit: $GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
