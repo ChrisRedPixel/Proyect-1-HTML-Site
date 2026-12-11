@@ -1,0 +1,20 @@
+# Project 1 verification and acceptance evidence
+
+The [root matrix](../RTM.MD) records the capstone acceptance status. The table below records the cumulative lesson checkpoints.
+
+| Lesson | Repository checkpoint | Observed verification |
+| --- | --- | --- |
+| 1 | The inherited MVC vertical slice, shared navigation, and public Events route are present. | The inherited application compiled during baseline inspection. |
+| 2 | The persisted catalog, Details view, Development data, original migration and restored isolated SQL Server fixture are present. | The full suite applied the SQL Server migrations to isolated LocalDB databases and passed the public catalog and Details checks. |
+| 3 | Search, Category filter, bounded page sizes, paging state and the HTML bad-request response. | LocalDB-backed HTTP tests passed for search, category filters, page handling, and invalid page sizes. |
+| 4 | ASP.NET Core Identity, role-based access, development provisioning and in-place authentication migration. | The full suite passed persisted account registration, authentication, and role-access checks. |
+| 5 | Organizer management, validated Create and Edit, and server-assigned ownership. | Organizer HTTP tests passed for valid and invalid forms, draft persistence, and ownership checks. |
+| 6 | Publish, cancel, draft deletion, ownership and time-sensitive rules. | Lifecycle tests passed, including the LocalDB regression for read-only confirmation, HTTP 405 on GET to the deletion endpoint, and deletion after an authorized POST. |
+| 7 | Relational Registration, unique user-event constraint, participant actions and event-row locking. | Registration service and HTTP tests passed against LocalDB, including duplicate registration, final-seat coordination, and guarded cancellation. |
+| 8 | Authorized rosters, privileged administration, bounded oversight and Category constraints. | Organizer roster access, administrator workflows, and category constraint tests passed against LocalDB. |
+| 9 | Generic error view, request limits, allowlisted logging, shared write locks, time zone and CI. | The Release build and all 94 tests passed locally. The build reported six warnings, and GitHub Actions and production checks remain pending. |
+| 10 | Hybrid release path with reviewed migration SQL, CI artifact, checksum verification, OIDC deploy and HTTPS smoke check. | No configured remote or authorized Azure target was available. The live URL and deployment-run evidence remain pending. |
+
+On 2026-12-10, the actual repository restored from the local NuGet package cache and built with zero warnings and errors using .NET SDK 10.0.405. EF Core confirmed there were no pending model changes and generated the idempotent SQL Server migration script. The test runner discovered 94 cases. All 12 database-independent cases passed, including six requests or request scenarios against the real ASP.NET Core test host. `SqlLocalDB start MSSQLLocalDB` returned “Cannot create an automatic instance.” A representative SQL-backed test failed while opening its fixture database, before it reached the application assertions.
+
+A subsequent run in the student's VS Code terminal reached LocalDB and passed 92 of 93 reported tests. The draft-deletion test expected HTTP 405 for a GET to the confirmation command, but received 404. The route now returns HTTP 405 with `Allow: POST` for unsupported methods. The regression check confirmed that an anonymous POST still goes through organizer authorization. All 13 database-independent cases then passed. The student reran the SQL-backed draft-deletion test in VS Code against LocalDB and reported 1 passed, 0 failed. This verifies that the confirmation GET preserves the draft, the deletion endpoint rejects GET, and the authorized POST deletes the draft. The student then reran the full Release suite in VS Code against LocalDB on 2026-12-10. The terminal reported 94 passed, 0 failed, and 0 skipped in 389.2 seconds. The build succeeded with six warnings. NuGet also reported advisory `GHSA-47j5-f64q-w7xc` for the restored Identity dependencies.

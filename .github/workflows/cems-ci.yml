@@ -1,0 +1,98 @@
+
+name: CEMS CI
+
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  build-test-publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Start disposable SQL Server
+        shell: bash
+        run: |
+          set -euo pipefail
+          export MSSQL_SA_PASSWORD="Cems$(openssl rand -hex 24)!9"
+          echo "::add-mask::$MSSQL_SA_PASSWORD"
+          docker run --rm -d --name cems-ci-sql -p 127.0.0.1:1433:1433 \
+            -e ACCEPT_EULA=Y -e MSSQL_PID=Developer -e MSSQL_SA_PASSWORD \
+            mcr.microsoft.com/mssql/server:2022-latest
+          for attempt in $(seq 1 40); do
+            if docker exec -e "SQLCMDPASSWORD=$MSSQL_SA_PASSWORD" cems-ci-sql \
+                /opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -C -b -Q 'SELECT 1' >/dev/null 2>&1; then
+              connection="Server=127.0.0.1,1433;Database=master;User Id=sa;Password=$MSSQL_SA_PASSWORD;Encrypt=True;TrustServerCertificate=True"
+              echo "CEMS_TEST_SQLSERVER=$connection" >> "$GITHUB_ENV"
+              echo "ConnectionStrings__DefaultConnection=$connection" >> "$GITHUB_ENV"
+              exit 0
+            fi
+            sleep 2
+          done
+          echo 'The disposable SQL Server did not become ready.'
+          exit 1
+
+      - name: Restore solution and EF tooling
+        run: |
+          dotnet restore CampusEvents.slnx
+          dotnet tool restore
+
+      - name: Report vulnerable dependencies
+        run: dotnet list CampusEvents.slnx package --vulnerable --include-transitive
+
+      - name: Build Release
+        run: dotnet build CampusEvents.slnx -c Release --no-restore
+
+      - name: Verify EF migration coverage and prepare a reviewable SQL script
+        run: |
+          dotnet ef migrations has-pending-model-changes --configuration Release --no-build --project src/CampusEvents
+          dotnet ef migrations script --idempotent --configuration Release --no-build --project src/CampusEvents -o migration-artifact/cems-migrations.sql
+
+      - name: Run SQL Server relational and HTTP tests
+        run: dotnet test tests/CampusEvents.Tests -c Release --no-build --logger 'trx;LogFileName=CemsCi.trx' --results-directory test-results
+
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cems-test-results-${{ github.run_id }}
+          path: test-results/*.trx
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Publish the checked Release revision
+        run: |
+          dotnet publish src/CampusEvents -c Release --no-build -p:UseAppHost=false -o publish
+          (cd publish && zip -qr ../cems-release.zip .)
+          sha256sum cems-release.zip | cut -d ' ' -f 1 > cems-release.sha256
+          echo "Build commit $GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
+          echo "Release SHA-256 $(cat cems-release.sha256)" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload Release artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: cems-release-${{ github.sha }}
+          path: |
+            cems-release.zip
+            cems-release.sha256
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload migration review artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: cems-migrations-${{ github.sha }}
+          path: migration-artifact/cems-migrations.sql
+          if-no-files-found: error
+          retention-days: 14
