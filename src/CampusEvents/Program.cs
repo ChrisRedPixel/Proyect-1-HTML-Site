@@ -10,6 +10,8 @@ using Microsoft.EntityFrameworkCore;
 var bootstrapAdministrator = args.Contains("--bootstrap-admin", StringComparer.Ordinal);
 var builder = WebApplication.CreateBuilder(args.Where(argument => argument != "--bootstrap-admin").ToArray());
 
+builder.Logging.AddAzureWebAppDiagnostics();
+
 builder.Services.AddControllersWithViews();
 builder.Services.AddAntiforgery(options => options.Cookie.SecurePolicy = CookieSecurePolicy.Always);
 builder.Services.AddScoped<RegistrationService>();
