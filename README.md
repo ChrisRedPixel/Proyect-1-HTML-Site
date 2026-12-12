@@ -54,4 +54,6 @@ GitHub Actions restores, builds, checks migration coverage, and runs the suite a
 - [Recovery and incident response](docs/Recovery-and-Incident-Response.md)
 - [Capstone recording and submission checklist](docs/Capstone-Demo.md)
 
-**Live deployment URL** Pending an authorized Azure App Service and a successful deployment.
+**Live deployment URL:** [CampusEvents on Azure](https://cems-chris-1210-epeyctd0dthkaxhq.belgiumcentral-01.azurewebsites.net/Events)
+
+**CI/CD evidence:** [Successful Azure deployment run (including the passed CI job)](https://github.com/ChrisRedPixel/Proyect-1-HTML-Site/actions/runs/48850920095/attempts/2).
